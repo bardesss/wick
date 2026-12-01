@@ -23,6 +23,7 @@ val keystorePath = providers.environmentVariable("WICK_KEYSTORE_PATH").orNull
 android {
     namespace = "io.github.bardesss.wick"
     compileSdk = 37
+    compileSdkMinor = 1
 
     defaultConfig {
         applicationId = "io.github.bardesss.wick"
