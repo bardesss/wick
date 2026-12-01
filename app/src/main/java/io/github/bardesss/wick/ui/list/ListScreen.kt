@@ -14,8 +14,10 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.TextFieldDecorator
+import androidx.compose.foundation.text.input.TextFieldLineLimits
+import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -40,14 +42,15 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.SheetValue
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults
 import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
+import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.material3.rememberDrawerState
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
@@ -303,7 +306,11 @@ fun ListScreen(vm: ListViewModel, onOpenSettings: () -> Unit) {
         if (sheetId != null && rows != null && sheetRow == null) sheetId = null
     }
     if (sheetRow != null) {
-        val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+        // the sheet has no half-open step, so only hidden and expanded are allowed
+        val sheetState = rememberBottomSheetState(
+            initialValue = SheetValue.Hidden,
+            enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded),
+        )
         val body by produceState<SheetBody>(SheetBody.Loading, sheetRow.id) {
             value = vm.sheetBody(sheetRow.id, sheetRow.url)
         }
@@ -667,6 +674,12 @@ private fun SearchField(query: String, onQuery: (String) -> Unit, onClose: () ->
     val keyboard = LocalSoftwareKeyboardController.current
     LaunchedEffect(Unit) { focus.requestFocus() }
     val hint = stringResource(R.string.list_search_hint)
+    // the field holds the text and reports every change upwards, where the screen keeps the query
+    val state = rememberTextFieldState(query)
+    val sink by rememberUpdatedState(onQuery)
+    LaunchedEffect(state) {
+        snapshotFlow { state.text.toString() }.collect { sink(it) }
+    }
     Row(
         Modifier
             .fillMaxWidth()
@@ -676,21 +689,20 @@ private fun SearchField(query: String, onQuery: (String) -> Unit, onClose: () ->
         verticalAlignment = Alignment.CenterVertically,
     ) {
         BasicTextField(
-            value = query,
-            onValueChange = onQuery,
-            singleLine = true,
+            state = state,
+            lineLimits = TextFieldLineLimits.SingleLine,
             textStyle = SearchStyle.copy(color = WickColors.Paper),
             cursorBrush = SolidColor(WickColors.Amber),
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-            keyboardActions = KeyboardActions(onSearch = { keyboard?.hide() }),
+            onKeyboardAction = { keyboard?.hide() },
             modifier = Modifier
                 .weight(1f)
                 .focusRequester(focus)
                 .semantics { contentDescription = hint }
                 .testTag("search_field"),
-            decorationBox = { field ->
+            decorator = TextFieldDecorator { field ->
                 Box {
-                    if (query.isEmpty()) Text(hint, style = SearchStyle, color = WickColors.Meta, maxLines = 1)
+                    if (state.text.isEmpty()) Text(hint, style = SearchStyle, color = WickColors.Meta, maxLines = 1)
                     field()
                 }
             },

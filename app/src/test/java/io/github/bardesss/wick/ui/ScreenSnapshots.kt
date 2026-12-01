@@ -31,7 +31,8 @@ import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.ShadowDialog
 import java.io.File
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.material3.SheetValue
+import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.ui.platform.LocalDensity
 import io.github.bardesss.wick.html.htmlToAnnotated
 import io.github.bardesss.wick.api.StreamId
@@ -244,7 +245,10 @@ class ScreenSnapshots {
             body = SheetBody.Ready(htmlToAnnotated(html)),
             nowSec = now,
             linkTarget = LinkTarget.InApp,
-            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+            sheetState = rememberBottomSheetState(
+                initialValue = SheetValue.Hidden,
+                enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded),
+            ),
             onOpen = {},
             onDismiss = {},
         )
