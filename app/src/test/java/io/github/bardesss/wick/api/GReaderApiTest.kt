@@ -5,8 +5,10 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import okhttp3.ConnectionSpec
 import okhttp3.OkHttpClient
+import okhttp3.mockwebserver.Dispatcher
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
+import okhttp3.mockwebserver.RecordedRequest
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -300,6 +302,84 @@ class GReaderApiTest {
         assertTrue(body, body.contains("s=user%2F-%2Flabel%2FNews"))
         assertTrue(body, body.contains("ts=1730000000000000"))
         assertTrue(body, body.contains("T=tok"))
+    }
+
+    @Test
+    fun markAllRead_on_FreshRSS_marks_the_items_by_publish_time() {
+        val auth = Auth(server.url("/").toString() + "api/greader.php", "u/k")
+        val client = GReaderApi(OkHttpClient()) { auth }
+        server.enqueue(
+            MockResponse().setBody(
+                """{"items":[{"id":"new","published":200},{"id":"edge","published":100}],"continuation":"c1"}""",
+            ),
+        )
+        server.enqueue(MockResponse().setBody("""{"items":[{"id":"old","published":50}]}"""))
+        server.enqueue(MockResponse().setBody("tok"))
+        server.enqueue(MockResponse().setBody("OK"))
+        runBlocking { client.markAllRead(StreamId.Feed("feed/1"), 101_000_000L) }
+        assertTrue(server.takeRequest().path!!.startsWith("/api/greader.php/reader/api/0/stream/contents/feed/1?"))
+        assertEquals("c1", server.takeRequest().requestUrl!!.queryParameter("c"))
+        server.takeRequest()
+        val edit = server.takeRequest()
+        assertEquals("/api/greader.php/reader/api/0/edit-tag", edit.path)
+        assertEquals("i=edge&i=old&a=user%2F-%2Fstate%2Fcom.google%2Fread&T=tok", edit.body.readUtf8())
+        assertEquals(4, server.requestCount)
+    }
+
+    /** Answers like Miniflux: an empty array on the calls it lacks, and items in its own order. */
+    private fun actLikeMiniflux() {
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse {
+                val url = request.requestUrl!!
+                val body = when (url.encodedPath.removePrefix("$base/reader/api/0/")) {
+                    "subscription/list" ->
+                        """{"subscriptions":[{"id":"feed/1","categories":[{"label":"News"}]},{"id":"feed/2"}]}"""
+                    "token" -> "tok"
+                    "stream/items/ids" -> when {
+                        url.queryParameter("s") == "feed/1" -> """{"itemRefs":[{"id":"10"}]}"""
+                        url.queryParameter("s") == "feed/2" -> """{"itemRefs":[{"id":"31"},{"id":"12"}]}"""
+                        url.queryParameter("s") != StreamId.All.raw -> return MockResponse().setResponseCode(400)
+                        url.queryParameter("c") == null ->
+                            """{"itemRefs":[{"id":"31"},{"id":"12"}],"continuation":"2"}"""
+                        else -> """{"itemRefs":[{"id":"10"}]}"""
+                    }
+                    "stream/items/contents" -> {
+                        val form = request.body.readUtf8()
+                        val items = listOf(10 to 1, 12 to 2, 31 to 2).filter { form.contains("i=${it.first}") }
+                        items.joinToString(",", """{"items":[""", "]}") { (id, feed) ->
+                            """{"id":"tag:google.com,2005:reader/item/${"%016x".format(id)}","origin":{"streamId":"feed/$feed"}}"""
+                        }
+                    }
+                    else -> "[]"
+                }
+                return MockResponse().setBody(body)
+            }
+        }
+    }
+
+    private fun longId(id: Int) = "tag:google.com,2005:reader/item/" + "%016x".format(id)
+
+    @Test
+    fun unread_falls_back_to_ids_and_keeps_their_order() {
+        actLikeMiniflux()
+        val page = runBlocking { api.unread(StreamId.All, oldestFirst = false, max = 2, continuation = null) }
+        assertEquals(listOf(longId(31), longId(12)), page.items.map { it.id })
+        assertEquals("2", page.continuation)
+    }
+
+    @Test
+    fun unread_by_ids_finds_a_folder_past_pages_without_its_items() {
+        actLikeMiniflux()
+        val page = runBlocking { api.unread(StreamId.Folder("News"), oldestFirst = false, max = 2, continuation = null) }
+        assertEquals(listOf(longId(10)), page.items.map { it.id })
+        assertNull(page.continuation)
+    }
+
+    @Test
+    fun unread_counts_fall_back_to_counting_ids_per_feed() {
+        actLikeMiniflux()
+        val counts = runBlocking { api.unreadCounts() }
+        assertEquals(listOf(UnreadCount("feed/1", 1), UnreadCount("feed/2", 2)), counts)
     }
 
     @Test

@@ -1,6 +1,9 @@
 package io.github.bardesss.wick.api
 
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.SerializationException
@@ -21,6 +24,13 @@ import kotlin.coroutines.resumeWithException
 data class Auth(val server: String, val token: String) {
     override fun toString() = "Auth(server=$server, token=***)"
 }
+
+private const val READ = "user/-/state/com.google/read"
+private const val LISTING_PAGE = 1000
+private const val EDIT_BATCH = 100
+
+// above any real number of unread items in one feed, so one request counts them all
+private const val COUNT_LIMIT = 100_000
 
 class GReaderApi(
     private val client: OkHttpClient,
@@ -64,6 +74,7 @@ class GReaderApi(
 
     override suspend fun unreadCounts(): List<UnreadCount> {
         val text = get("unread-count") { addQueryParameter("output", "json") }
+        if (isStub(text)) return countsByIds()
         return decode<UnreadCountsDto>(text).unreadcounts
             .map { UnreadCount(it.id, it.count.coerceIn(0, Int.MAX_VALUE.toLong()).toInt()) }
     }
@@ -76,11 +87,9 @@ class GReaderApi(
     ): Page {
         val text = get("stream/contents/" + stream.encodedPath, encoded = true) {
             addQueryParameter("output", "json")
-            addQueryParameter("xt", "user/-/state/com.google/read")
-            addQueryParameter("n", max.toString())
-            if (oldestFirst) addQueryParameter("r", "o")
-            if (continuation != null) addQueryParameter("c", continuation)
+            addListing(oldestFirst, max, continuation)
         }
+        if (isStub(text)) return unreadByIds(stream, oldestFirst, max, continuation)
         val dto = decode<StreamContentsDto>(text)
         return Page(dto.items.map { it.toItem() }, dto.continuation?.takeIf { it.isNotEmpty() })
     }
@@ -90,13 +99,14 @@ class GReaderApi(
         post("edit-tag") { token ->
             val b = FormBody.Builder()
             itemIds.forEach { b.add("i", it) }
-            b.add(if (read) "a" else "r", "user/-/state/com.google/read")
+            b.add(if (read) "a" else "r", READ)
             b.add("T", token)
             b.build()
         }
     }
 
     override suspend fun markAllRead(stream: StreamId, olderThanUsec: Long) {
+        if (isFreshRss()) return markEachRead(stream, olderThanUsec)
         post("mark-all-as-read") { token ->
             FormBody.Builder()
                 .add("s", stream.raw)
@@ -104,6 +114,93 @@ class GReaderApi(
                 .add("T", token)
                 .build()
         }
+    }
+
+    private fun isFreshRss() =
+        currentAuth().server.trimEnd('/').endsWith(KnownApiPaths.FRESHRSS, ignoreCase = true)
+
+    /**
+     * FreshRSS compares the mark-all cutoff with the time it fetched an item, not the time the item
+     * was published. It answers OK and leaves items unread, so mark the items by id instead.
+     */
+    private suspend fun markEachRead(stream: StreamId, olderThanUsec: Long) {
+        val ids = LinkedHashSet<String>()
+        var continuation: String? = null
+        do {
+            val page = unread(stream, oldestFirst = false, LISTING_PAGE, continuation)
+            page.items.filter { it.publishedSec * 1_000_000 < olderThanUsec }.mapTo(ids) { it.id }
+            val next = page.continuation.takeIf { it != continuation }
+            continuation = next
+        } while (next != null)
+        ids.chunked(EDIT_BATCH).forEach { setRead(it, true) }
+    }
+
+    /** Miniflux answers an empty array on the calls it does not implement. */
+    private fun isStub(text: String) = text.trim() == "[]"
+
+    private suspend fun countsByIds(): List<UnreadCount> = coroutineScope {
+        feeds().map { feed ->
+            async {
+                val ids = unreadIds(StreamId.Feed(feed.id), oldestFirst = false, COUNT_LIMIT, continuation = null)
+                UnreadCount(feed.id, ids.itemRefs.size)
+            }
+        }.awaitAll()
+    }
+
+    /** Lists the ids first and then asks for those items, for a server without stream/contents. */
+    private suspend fun unreadByIds(
+        stream: StreamId,
+        oldestFirst: Boolean,
+        max: Int,
+        continuation: String?,
+    ): Page {
+        // Miniflux cannot list a folder, so pick its feeds out of the whole account
+        val folderFeeds = (stream as? StreamId.Folder)?.feedIds(feeds())?.toSet()
+        val source = if (folderFeeds == null) stream else StreamId.All
+        var next = continuation
+        var items: List<Item>
+        do {
+            val ids = unreadIds(source, oldestFirst, max, next)
+            items = itemsByIds(ids.itemRefs.map { it.id })
+            if (folderFeeds != null) items = items.filter { it.feedId in folderFeeds }
+            next = ids.continuation?.takeIf { it.isNotEmpty() && it != next }
+            // a page without items reads as a stalled server, so move on to one that has some
+        } while (items.isEmpty() && next != null)
+        return Page(items, next)
+    }
+
+    private suspend fun unreadIds(
+        stream: StreamId,
+        oldestFirst: Boolean,
+        max: Int,
+        continuation: String?,
+    ): ItemIdsDto = decode(
+        get("stream/items/ids") {
+            addQueryParameter("output", "json")
+            addQueryParameter("s", stream.raw)
+            addListing(oldestFirst, max, continuation)
+        },
+    )
+
+    /** The items in the order of [ids]; the server returns them in an order of its own. */
+    private suspend fun itemsByIds(ids: List<String>): List<Item> {
+        if (ids.isEmpty()) return emptyList()
+        val text = post("stream/items/contents") { token ->
+            val b = FormBody.Builder().add("output", "json").add("T", token)
+            ids.forEach { b.add("i", it) }
+            b.build()
+        }
+        val byNumber = decode<StreamContentsDto>(text).items.associateBy {
+            it.id.substringAfterLast('/').toULongOrNull(16)
+        }
+        return ids.mapNotNull { id -> id.toULongOrNull()?.let { byNumber[it] }?.toItem() }
+    }
+
+    private fun HttpUrl.Builder.addListing(oldestFirst: Boolean, max: Int, continuation: String?) {
+        addQueryParameter("xt", READ)
+        addQueryParameter("n", max.toString())
+        if (oldestFirst) addQueryParameter("r", "o")
+        if (continuation != null) addQueryParameter("c", continuation)
     }
 
     // a full listing is a lot of json; callers may be on the main thread
@@ -149,7 +246,7 @@ class GReaderApi(
         return execute(request).trim()
     }
 
-    private suspend fun post(path: String, form: (String) -> FormBody) {
+    private suspend fun post(path: String, form: (String) -> FormBody): String {
         val a = currentAuth()
         var retried = false
         while (true) {
@@ -161,8 +258,7 @@ class GReaderApi(
                 .post(form(token))
                 .build()
             try {
-                execute(request)
-                return
+                return execute(request)
             } catch (e: ApiError) {
                 // servers reject a stale edit token with 400 or 403 as well as 401
                 val staleToken = e is ApiError.BadCredentials || e is ApiError.Forbidden ||

@@ -44,9 +44,9 @@ Wick shows one list of headlines. You read it top to bottom, and items drop off 
 ## Requirements
 
 - Android 8.0 or newer.
-- A feed server that offers the Google Reader API over https. Tested with CommaFeed.
+- A feed server that offers the Google Reader API over https. The app is tested with CommaFeed. Its server calls are also checked against FreshRSS 1.31 and Miniflux 2.3.
 - The Google Reader API URL of that server. It often ends in `/rest/googlereader` or `/api/greader.php`, and some servers use the bare address, like `https://your.server`. If the address you enter has no API, Wick tries those two paths after it.
-- Your username and the API key from your profile on that server.
+- Your username and the API key from your profile on that server. In FreshRSS this is the API password from your profile. In Miniflux it is the Google Reader username and password you set under Settings, Integrations.
 
 ## Install
 
