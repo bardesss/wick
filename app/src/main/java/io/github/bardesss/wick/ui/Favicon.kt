@@ -54,7 +54,7 @@ private const val FADED_ALPHA = 0.3f
 
 // Grey and see-through in one filter. A separate alpha layer, added and dropped with the read
 // state, stayed behind on some unread rows on a device and left their icons dim.
-private val Faded = ColorFilter.colorMatrix(
+internal val Faded = ColorFilter.colorMatrix(
     ColorMatrix().apply {
         setToSaturation(0f)
         this[3, 3] = FADED_ALPHA

@@ -29,14 +29,15 @@ Wick shows one list of headlines. You read it top to bottom, and items drop off 
 
 ## Features
 
-- The list shows titles only, with each feed's icon and the item's age. No thumbnails or previews compete for attention.
+- The list shows titles only, with each feed's icon and the item's age. If you like pictures, turn on thumbnails in Settings; a row without one keeps the feed icon.
 - Items you scroll past are marked read, so the list always holds what you have not seen yet. When you reach the end, one button checks for new items.
 - Tap an item to open the article in the in-app browser or your default app, as you choose in Settings. Swipe right to see the feed's own text in a sheet, and swipe left to mark an item read or unread.
 - A drawer lists your server's folders and feeds with their unread counts, and can mark everything read. Folders fold away, and feeds with nothing unread can be hidden.
 - Read marks are queued on the phone and sent once the server is reachable again, so a flaky VPN loses nothing.
 - An hourly background sync keeps the list fresh. There are no notifications, ever.
 - Wick is native Kotlin and Jetpack Compose on a local database, and the APK is about 2 MB.
-- There are no accounts, analytics, ads or trackers. Wick talks to your own server, and articles open in your browser. The image at the top of a summary is the one exception: it loads from the article's site, and you can turn it off in Settings.
+- There are no accounts, analytics, ads or trackers. Wick talks to your own server, and articles open in your browser. Images are the one exception: the one at the top of a summary, and thumbnails if you turn them on, load from the site that hosts them. You can turn both off in Settings.
+- Many feeds send no images. Wick can look for one on the article's page instead, which is off until you turn it on. That site then sees a request when you open a summary, or as you scroll with thumbnails on.
 - Feed icons on your server need your API key, and the server only takes it as part of the address. That means the key shows up in your server's access logs, and in the logs of a proxy in front of it.
 - The look is dark by design: warm candlelight accents on a near-black background, easy on the eyes at night.
 

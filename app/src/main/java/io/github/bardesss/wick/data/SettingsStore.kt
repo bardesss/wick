@@ -25,12 +25,20 @@ class SettingsStore(private val store: DataStore<Preferences>) {
     private val hapticsKey = booleanPreferencesKey("haptics")
 
     private val leadImagesKey = booleanPreferencesKey("lead_images")
+    private val thumbnailsKey = booleanPreferencesKey("thumbnails")
+    private val pageImagesKey = booleanPreferencesKey("page_images")
     private val hideEmptyKey = booleanPreferencesKey("hide_empty")
 
     val oldestFirst: Flow<Boolean> = store.data.map { it[oldestFirstKey] ?: false }
 
     /** Whether the summary sheet loads the article's first image. */
     val leadImages: Flow<Boolean> = store.data.map { it[leadImagesKey] ?: true }
+
+    /** Whether list rows show the article's image in place of the feed icon. */
+    val thumbnails: Flow<Boolean> = store.data.map { it[thumbnailsKey] ?: false }
+
+    /** Whether an image the feed did not send is looked up on the article's page. Off unless chosen, since it contacts that site. */
+    val pageImages: Flow<Boolean> = store.data.map { it[pageImagesKey] ?: false }
 
     /** Whether the drawer leaves out feeds and folders with nothing unread. */
     val hideEmpty: Flow<Boolean> = store.data.map { it[hideEmptyKey] ?: false }
@@ -52,6 +60,14 @@ class SettingsStore(private val store: DataStore<Preferences>) {
 
     suspend fun setLeadImages(value: Boolean) {
         store.edit { it[leadImagesKey] = value }
+    }
+
+    suspend fun setThumbnails(value: Boolean) {
+        store.edit { it[thumbnailsKey] = value }
+    }
+
+    suspend fun setPageImages(value: Boolean) {
+        store.edit { it[pageImagesKey] = value }
     }
 
     suspend fun setHideEmpty(value: Boolean) {

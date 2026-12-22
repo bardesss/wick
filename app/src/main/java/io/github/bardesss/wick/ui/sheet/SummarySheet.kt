@@ -57,6 +57,7 @@ import io.github.bardesss.wick.data.LinkTarget
 import io.github.bardesss.wick.format.Age
 import io.github.bardesss.wick.format.ageOf
 import io.github.bardesss.wick.ui.Favicon
+import io.github.bardesss.wick.ui.MIN_PICTURE_PX
 import io.github.bardesss.wick.ui.benchTags
 import io.github.bardesss.wick.ui.short
 import io.github.bardesss.wick.ui.spoken
@@ -81,7 +82,6 @@ private const val LEAD_HEIGHT = 0.4f
 private val SheetShape = RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp)
 private val ImageShape = RoundedCornerShape(14.dp)
 private const val PLACEHOLDER_SHAPE = 16f / 9f
-private const val MIN_SIDE_PX = 48
 private val SourceStyle = TextStyle(fontFamily = InstrumentSans, fontSize = 13.sp)
 private val TitleStyle = TextStyle(
     fontFamily = Newsreader,
@@ -141,7 +141,7 @@ private fun LeadImage(url: String, maxHeight: Dp) {
                     when (state) {
                         is AsyncImagePainter.State.Success -> {
                             val image = state.result.image
-                            if (minOf(image.width, image.height) < MIN_SIDE_PX) {
+                            if (minOf(image.width, image.height) < MIN_PICTURE_PX) {
                                 failed = true
                             } else {
                                 shape = image.width.toFloat() / image.height

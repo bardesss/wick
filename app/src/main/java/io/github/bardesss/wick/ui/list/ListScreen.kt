@@ -175,6 +175,10 @@ fun ListScreen(vm: ListViewModel, onOpenSettings: () -> Unit) {
     val capped by vm.capped.collectAsStateWithLifecycle()
     val view by vm.view.collectAsStateWithLifecycle()
     val picker by vm.picker.collectAsStateWithLifecycle()
+    val thumbnails by vm.thumbnails.collectAsStateWithLifecycle()
+    val source = thumbnails
+    val thumbnailOf: (@Composable (RowModel) -> String?)? =
+        if (source == null || source == Thumbnails.Off) null else ({ row -> rememberThumbnail(vm, row, source) })
     val listState = rememberLazyListState()
     val drawerState = rememberDrawerState(DrawerValue.Closed)
     val arm = remember { MarkAllArm() }
@@ -267,7 +271,8 @@ fun ListScreen(vm: ListViewModel, onOpenSettings: () -> Unit) {
         count = count,
         message = message?.resolve(),
         capped = capped,
-        rows = rows,
+        // held back until the settings are read, so the rows do not change shape after they show
+        rows = rows.takeIf { thumbnails != null },
         read = read,
         nowSec = nowSec,
         refreshing = refreshing,
@@ -294,6 +299,7 @@ fun ListScreen(vm: ListViewModel, onOpenSettings: () -> Unit) {
         onSwipeTick = haptics::threshold,
         reducedMotion = reducedMotion,
         snackbar = snackbar,
+        thumbnailOf = thumbnailOf,
     )
     }
 
@@ -312,7 +318,10 @@ fun ListScreen(vm: ListViewModel, onOpenSettings: () -> Unit) {
             enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded),
         )
         val body by produceState<SheetBody>(SheetBody.Loading, sheetRow.id) {
-            value = vm.sheetBody(sheetRow.id, sheetRow.url)
+            val ready = vm.sheetBody(sheetRow.id, sheetRow.url)
+            value = ready
+            // the text is up already; an image from the article's page joins it when it is found
+            if (ready.imageUrl == null) vm.sheetPageImage(sheetRow.url)?.let { value = ready.copy(imageUrl = it) }
         }
         SummarySheet(
             row = sheetRow,
@@ -327,6 +336,15 @@ fun ListScreen(vm: ListViewModel, onOpenSettings: () -> Unit) {
             onDismiss = { sheetId = null },
         )
     }
+}
+
+/** The address of the image for [row], or null while it is not known or when there is none. */
+@Composable
+private fun rememberThumbnail(vm: ListViewModel, row: RowModel, source: Thumbnails): String? {
+    val image by produceState(vm.knownThumbnail(row, source), row.id, row.url, source) {
+        value = vm.thumbnail(row, source)
+    }
+    return image
 }
 
 /**
@@ -374,6 +392,8 @@ fun ListContent(
     swipePreview: Map<String, Float> = emptyMap(),
     /** A search that is already open, for previews; only the snapshot tests set it. */
     searchPreview: String? = null,
+    /** Gives a row's article image, or null while thumbnails are off and rows show the feed icon. */
+    thumbnailOf: (@Composable (RowModel) -> String?)? = null,
 ) {
     // null while the search is closed; only the recently read view has one, and leaving it closes it
     var query by rememberSaveable(history) { mutableStateOf(searchPreview?.takeIf { history }) }
@@ -511,6 +531,8 @@ fun ListContent(
                                     nowSec = nowSec,
                                     divider = index > 0,
                                     onClick = { onOpen(row) },
+                                    thumbnail = thumbnailOf != null,
+                                    image = thumbnailOf?.invoke(row),
                                     modifier = moved.testTag("row").semantics {
                                         customActions = listOf(
                                             CustomAccessibilityAction(showTextLabel) { onShowText(row); true },

@@ -17,11 +17,19 @@ fun leadImageUrl(html: String?, link: String?): String? {
     for (img in body.select("img[src]")) {
         if (side(img.attr("width")) in tinySides || side(img.attr("height")) in tinySides) continue
         if (hidden.containsMatchIn(img.attr("style"))) continue
-        val url = img.absUrl("src").trim()
-        if (url.startsWith("https://", ignoreCase = true)) return url
-        if (url.startsWith("http://", ignoreCase = true)) return "https://" + url.substring("http://".length)
+        httpsUrl(img.absUrl("src"))?.let { return it }
     }
     return null
+}
+
+/** [url] on a secure connection, or null when it is not a web address. */
+internal fun httpsUrl(url: String): String? {
+    val trimmed = url.trim()
+    return when {
+        trimmed.startsWith("https://", ignoreCase = true) -> trimmed
+        trimmed.startsWith("http://", ignoreCase = true) -> "https://" + trimmed.substring("http://".length)
+        else -> null
+    }
 }
 
 // "1", "1px" and " 2 " all count

@@ -27,6 +27,8 @@ import androidx.compose.ui.unit.sp
 import io.github.bardesss.wick.R
 import io.github.bardesss.wick.format.ageOf
 import io.github.bardesss.wick.ui.Favicon
+import io.github.bardesss.wick.ui.Thumbnail
+import io.github.bardesss.wick.ui.ThumbnailSize
 import io.github.bardesss.wick.ui.short
 import io.github.bardesss.wick.ui.spoken
 import io.github.bardesss.wick.ui.theme.WickColors
@@ -34,7 +36,8 @@ import io.github.bardesss.wick.ui.theme.WickText
 
 private val TitleUnread = WickText.Title.copy(lineHeight = 1.3.em, letterSpacing = (-0.1).sp)
 private val TitleRead = TitleUnread.copy(fontWeight = FontWeight.Normal)
-private val DividerStart = 56.dp
+private val RowPadding = 22.dp
+private val IconGap = 14.dp
 private val FadeSpec = tween<androidx.compose.ui.graphics.Color>(450)
 
 @Composable
@@ -45,6 +48,9 @@ fun ItemRow(
     divider: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    /** Whether the row makes room for the article's image; [image] is its address once known. */
+    thumbnail: Boolean = false,
+    image: String? = null,
 ) {
     val titleColor by animateColorAsState(if (read) WickColors.Faded else WickColors.Paper, FadeSpec, label = "title")
     val metaColor by animateColorAsState(if (read) WickColors.MetaDim else WickColors.Meta, FadeSpec, label = "meta")
@@ -52,6 +58,8 @@ fun ItemRow(
     val state = stringResource(if (read) R.string.row_state_read else R.string.row_state_unread)
     val age = ageOf(nowSec, row.publishedSec)
     val spokenAge = age.spoken()
+    // the line starts where the title does
+    val dividerStart = RowPadding + (if (thumbnail) ThumbnailSize else 20.dp) + IconGap
     Row(
         modifier
             .fillMaxWidth()
@@ -60,7 +68,7 @@ fun ItemRow(
                     Modifier.drawBehind {
                         drawLine(
                             color = WickColors.Line,
-                            start = Offset(DividerStart.toPx(), 0f),
+                            start = Offset(dividerStart.toPx(), 0f),
                             end = Offset(size.width, 0f),
                             strokeWidth = 1.dp.toPx(),
                         )
@@ -71,10 +79,14 @@ fun ItemRow(
             )
             .semantics { stateDescription = state }
             .clickable(onClick = onClick)
-            .padding(start = 22.dp, end = 22.dp, top = 14.dp, bottom = 15.dp),
+            .padding(start = RowPadding, end = RowPadding, top = 14.dp, bottom = 15.dp),
     ) {
-        Favicon(row.iconUrl, row.source, faded = read, modifier = Modifier.padding(top = 3.dp))
-        Spacer(Modifier.width(14.dp))
+        if (thumbnail) {
+            Thumbnail(image, row.iconUrl, row.source, faded = read, modifier = Modifier.padding(top = 3.dp))
+        } else {
+            Favicon(row.iconUrl, row.source, faded = read, modifier = Modifier.padding(top = 3.dp))
+        }
+        Spacer(Modifier.width(IconGap))
         Column(Modifier.weight(1f)) {
             Text(
                 text = row.title,
