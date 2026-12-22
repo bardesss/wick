@@ -17,6 +17,8 @@ fun leadImageUrl(html: String?, link: String?): String? {
     for (img in body.select("img[src]")) {
         if (side(img.attr("width")) in tinySides || side(img.attr("height")) in tinySides) continue
         if (hidden.containsMatchIn(img.attr("style"))) continue
+        // an empty address would resolve to the article itself
+        if (img.attr("src").isBlank()) continue
         httpsUrl(img.absUrl("src"))?.let { return it }
     }
     return null

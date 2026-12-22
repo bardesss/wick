@@ -65,4 +65,10 @@ class LeadImageTest {
         assertNull(leadImageUrl(null, null))
         assertNull(leadImageUrl("  ", null))
     }
+
+    @Test
+    fun an_image_without_an_address_is_passed_over() {
+        assertEquals("https://e.x/a.jpg", leadImageUrl("<img src=\"\"><img src=\"/a.jpg\">", "https://e.x/post"))
+        assertNull(leadImageUrl("<img src=\" \">", "https://e.x/post"))
+    }
 }

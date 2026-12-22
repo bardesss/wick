@@ -85,6 +85,6 @@ class ArticleImages(
         source.request(MAX_PAGE_BYTES)
         val start = source.readByteArray(minOf(source.buffer.size, MAX_PAGE_BYTES))
         // without a charset in the header, jsoup takes the one the page names
-        return pageImageUrl(Jsoup.parse(start.inputStream(), type?.charset()?.name(), response.request.url.toString()))
+        return pageImageUrl(Jsoup.parse(start.inputStream(), type.charset()?.name(), response.request.url.toString()))
     }
 }
