@@ -4,6 +4,8 @@ import androidx.activity.ComponentActivity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
@@ -13,6 +15,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import io.github.bardesss.wick.data.LinkTarget
 import io.github.bardesss.wick.ui.theme.WickTheme
 import org.junit.Assert.assertEquals
@@ -34,13 +37,13 @@ class SettingsScreenTest {
     private var signOuts = 0
     private var closes = 0
 
-    private fun show() {
+    private fun show(leadImages: Boolean = false, thumbnails: Boolean = false) {
         rule.setContent {
             WickTheme {
                 SettingsScreen(
                     oldestFirst = false,
                     hideEmpty = true,
-                    leadImages = false,
+                    leadImages = leadImages,
                     haptics = true,
                     linkTarget = LinkTarget.InApp,
                     server = "https://feeds.example.com",
@@ -52,6 +55,9 @@ class SettingsScreenTest {
                     onSignOut = { signOuts++ },
                     onClose = { closes++ },
                     version = "0.1.0",
+                    thumbnails = thumbnails,
+                    onThumbnails = { changes += "thumbnails" to it },
+                    onPageImages = { changes += "pageImages" to it },
                 )
             }
         }
@@ -73,6 +79,25 @@ class SettingsScreenTest {
     }
 
     @Test
+    fun article_page_images_need_a_kind_of_image_that_is_on() {
+        show()
+
+        switchRow("Get missing images from the article page").assertIsNotEnabled()
+        rule.onNodeWithText("Thumbnails in list").performClick()
+
+        assertEquals(listOf<Pair<String, Any>>("thumbnails" to true), changes)
+    }
+
+    @Test
+    fun article_page_images_can_be_turned_on_with_thumbnails_alone() {
+        show(thumbnails = true)
+
+        switchRow("Get missing images from the article page").assertIsEnabled().performClick()
+
+        assertEquals(listOf<Pair<String, Any>>("pageImages" to true), changes)
+    }
+
+    @Test
     fun segments_say_which_is_selected_and_pick_the_other() {
         show()
 
@@ -89,7 +114,7 @@ class SettingsScreenTest {
     fun sign_out_needs_a_second_tap() {
         show()
 
-        rule.onNodeWithText("Sign out").performClick()
+        rule.onNodeWithText("Sign out").performScrollTo().performClick()
         rule.onNodeWithText("Tap again to sign out").assertExists()
         assertEquals(0, signOuts)
         rule.onNodeWithText("Tap again to sign out").performClick()
@@ -100,7 +125,7 @@ class SettingsScreenTest {
     fun armed_sign_out_disarms_after_a_pause() {
         show()
 
-        rule.onNodeWithText("Sign out").performClick()
+        rule.onNodeWithText("Sign out").performScrollTo().performClick()
         rule.onNodeWithText("Tap again to sign out").assertExists()
         rule.mainClock.advanceTimeBy(4000)
         rule.waitForIdle()

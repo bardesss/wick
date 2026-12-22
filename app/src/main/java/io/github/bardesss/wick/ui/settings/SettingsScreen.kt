@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -89,6 +88,10 @@ fun SettingsScreen(
     recentCount: Int? = SettingsStore.RECENT_DEFAULT,
     onSyncMinutes: (Int) -> Unit = {},
     onRecentCount: (Int) -> Unit = {},
+    thumbnails: Boolean? = false,
+    pageImages: Boolean? = false,
+    onThumbnails: (Boolean) -> Unit = {},
+    onPageImages: (Boolean) -> Unit = {},
     /** Only the snapshot tests set it, so the picture does not change with every release. */
     version: String = BuildConfig.VERSION_NAME,
 ) {
@@ -130,6 +133,15 @@ fun SettingsScreen(
             )
             SwitchRow(stringResource(R.string.settings_hide_empty), hideEmpty, onHideEmpty)
             SwitchRow(stringResource(R.string.settings_images), leadImages, onLeadImages)
+            SwitchRow(stringResource(R.string.settings_thumbnails), thumbnails, onThumbnails)
+            SwitchRow(
+                stringResource(R.string.settings_page_images),
+                pageImages,
+                onPageImages,
+                note = stringResource(R.string.settings_page_images_note),
+                // with neither kind of image on, there is nothing to look up
+                enabled = leadImages == true || thumbnails == true,
+            )
             SwitchRow(stringResource(R.string.settings_haptics), haptics, onHaptics)
             TwoChoiceRow(
                 label = stringResource(R.string.settings_links),
@@ -207,22 +219,34 @@ private fun Section(label: String, content: @Composable () -> Unit) {
     content()
 }
 
-/** An on/off setting: the whole row toggles, and the switch only shows the state. */
+/** An on/off setting: the whole row toggles, and the switch only shows the state. A [note] sits under the label. */
 @Composable
-private fun SwitchRow(label: String, checked: Boolean?, onChange: (Boolean) -> Unit) {
+private fun SwitchRow(
+    label: String,
+    checked: Boolean?,
+    onChange: (Boolean) -> Unit,
+    note: String? = null,
+    enabled: Boolean = true,
+) {
+    val usable = enabled && checked != null
     Row(
         Modifier
             .fillMaxWidth()
-            .height(RowHeight)
-            .toggleable(value = checked == true, enabled = checked != null, role = Role.Switch, onValueChange = onChange),
+            .heightIn(min = RowHeight)
+            .toggleable(value = checked == true, enabled = usable, role = Role.Switch, onValueChange = onChange),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(label, style = RowStyle, color = WickColors.Paper, modifier = Modifier.weight(1f))
+        Column(Modifier.weight(1f).padding(vertical = if (note == null) 0.dp else 8.dp)) {
+            Text(label, style = RowStyle, color = if (enabled) WickColors.Paper else WickColors.Faded)
+            if (note != null) {
+                Text(note, style = WickText.Note, color = if (enabled) WickColors.Meta else WickColors.MetaDim)
+            }
+        }
         Spacer(Modifier.width(16.dp))
         Switch(
             checked = checked == true,
             onCheckedChange = null,
-            enabled = checked != null,
+            enabled = usable,
             colors = SwitchDefaults.colors(
                 checkedThumbColor = WickColors.Night,
                 checkedTrackColor = WickColors.Amber,
@@ -230,6 +254,9 @@ private fun SwitchRow(label: String, checked: Boolean?, onChange: (Boolean) -> U
                 uncheckedThumbColor = WickColors.Meta,
                 uncheckedTrackColor = WickColors.Night,
                 uncheckedBorderColor = WickColors.Handle,
+                disabledCheckedThumbColor = WickColors.Night,
+                disabledCheckedTrackColor = WickColors.Handle,
+                disabledCheckedBorderColor = WickColors.Handle,
                 disabledUncheckedThumbColor = WickColors.Handle,
                 disabledUncheckedTrackColor = WickColors.Night,
                 disabledUncheckedBorderColor = WickColors.Line,

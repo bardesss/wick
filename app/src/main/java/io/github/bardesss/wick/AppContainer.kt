@@ -11,9 +11,11 @@ import coil3.network.okhttp.OkHttpNetworkFetcherFactory
 import io.github.bardesss.wick.api.FaviconAuth
 import io.github.bardesss.wick.api.GReaderApi
 import io.github.bardesss.wick.api.ReaderApi
+import io.github.bardesss.wick.data.ArticleImages
 import io.github.bardesss.wick.data.CredentialStore
 import io.github.bardesss.wick.data.KeystoreCredentialStore
 import io.github.bardesss.wick.data.KeystoreTokenCipher
+import io.github.bardesss.wick.data.SITE_USER_AGENT
 import io.github.bardesss.wick.data.SettingsStore
 import io.github.bardesss.wick.db.WickDb
 import io.github.bardesss.wick.fake.FakeServerMode
@@ -87,20 +89,22 @@ class AppContainer(val context: Context) {
         val client = http.newBuilder()
             .addInterceptor(FaviconAuth { creds.auth() })
             // lead images come from other hosts, which learn no more than that this is an Android app
-            .addInterceptor { chain -> chain.proceed(chain.request().newBuilder().header("User-Agent", IMAGE_USER_AGENT).build()) }
+            .addInterceptor { chain -> chain.proceed(chain.request().newBuilder().header("User-Agent", SITE_USER_AGENT).build()) }
             .build()
         // the directory keeps its old name so an update reuses the cache
         buildImageLoader(context, client, context.cacheDir.resolve("favicons"))
     }
 
+    // the plain client: article sites never get the API key
+    val articleImages: ArticleImages by lazy { ArticleImages(http.newBuilder().callTimeout(10, TimeUnit.SECONDS).build()) }
+
     /** Drops every cached image (favicons and lead images), in memory and on disk. Blocks on the disk, so call it off the main thread. */
     fun clearImages() {
         imageLoader.memoryCache?.clear()
         imageLoader.diskCache?.clear()
+        articleImages.clear()
     }
 }
-
-private const val IMAGE_USER_AGENT = "Mozilla/5.0 (Android) Wick"
 
 /** Coil loader for favicons and lead images. Memory and disk caches are keyed by the plain image URL. */
 fun buildImageLoader(context: Context, client: OkHttpClient, diskDir: File): ImageLoader =

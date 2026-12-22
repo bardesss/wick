@@ -62,6 +62,9 @@
     <string name="settings_oldest">Oldest</string>
     <string name="settings_hide_empty">Hide feeds with no unread</string>
     <string name="settings_images">Images in summary</string>
+    <string name="settings_thumbnails">Thumbnails in list</string>
+    <string name="settings_page_images">Get missing images from the article page</string>
+    <string name="settings_page_images_note">For feeds that send no image. Wick then contacts the article\'s site when you open a summary, or as you scroll with thumbnails on.</string>
     <string name="settings_haptics">Haptics</string>
     <string name="settings_links">Open links in</string>
     <string name="settings_links_in_app">In app</string>

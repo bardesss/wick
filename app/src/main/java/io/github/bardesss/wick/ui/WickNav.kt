@@ -116,6 +116,10 @@ private fun SettingsRoute(container: AppContainer, server: String, onClose: () -
         .collectAsStateWithLifecycle(initialValue = null)
     val leadImages by remember { container.settings.leadImages.map<Boolean, Boolean?> { it } }
         .collectAsStateWithLifecycle(initialValue = null)
+    val thumbnails by remember { container.settings.thumbnails.map<Boolean, Boolean?> { it } }
+        .collectAsStateWithLifecycle(initialValue = null)
+    val pageImages by remember { container.settings.pageImages.map<Boolean, Boolean?> { it } }
+        .collectAsStateWithLifecycle(initialValue = null)
     val haptics by remember { container.settings.haptics.map<Boolean, Boolean?> { it } }
         .collectAsStateWithLifecycle(initialValue = null)
     val linkTarget by remember { container.settings.linkTarget.map<LinkTarget, LinkTarget?> { it } }
@@ -144,5 +148,9 @@ private fun SettingsRoute(container: AppContainer, server: String, onClose: () -
         recentCount = recentCount,
         onSyncMinutes = { scope.launch { container.settings.setSyncMinutes(it) } },
         onRecentCount = { scope.launch { container.settings.setRecentCount(it) } },
+        thumbnails = thumbnails,
+        pageImages = pageImages,
+        onThumbnails = { scope.launch { container.settings.setThumbnails(it) } },
+        onPageImages = { scope.launch { container.settings.setPageImages(it) } },
     )
 }

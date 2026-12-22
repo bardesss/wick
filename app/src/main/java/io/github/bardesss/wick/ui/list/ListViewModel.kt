@@ -1,6 +1,7 @@
 package io.github.bardesss.wick.ui.list
 
 import android.util.Log
+import android.util.LruCache
 import androidx.compose.runtime.Immutable
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
@@ -41,6 +42,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -71,8 +73,15 @@ data class RowModel(
     val publishedSec: Long,
 )
 
+/** Where the list's thumbnails come from. */
+enum class Thumbnails { Off, Feed, FeedOrPage }
+
 private const val KEY_VIEW = "view"
 private const val STALE_MS = 30 * 60_000L
+private const val THUMBNAILS_REMEMBERED = 500
+
+/** How long a row stays on screen before its article page is asked for, so a fling asks for none. */
+private const val PAGE_DELAY_MS = 400L
 
 private class Marks(val read: Set<String>, val exempt: Set<String>)
 
@@ -92,6 +101,8 @@ class ListViewModel(
     initialView: String? = null,
     private val clock: () -> Long = System::currentTimeMillis,
     private val work: CoroutineDispatcher = Dispatchers.Default,
+    /** Finds the image of the article at an address on its page. */
+    private val pageImage: suspend (String) -> String? = { null },
 ) : ViewModel() {
     // A saved view means the process was rebuilt under the user, not opened fresh.
     private val restored = savedState.contains(KEY_VIEW)
@@ -327,6 +338,37 @@ class ListViewModel(
         SheetBody.Ready(htmlToAnnotated(html, link), image)
     }
 
+    /**
+     * The image for a sheet whose feed sent none, from the article's page. It is apart from
+     * [sheetBody] so the text does not wait for that site.
+     */
+    suspend fun sheetPageImage(link: String?): String? =
+        if (link != null && settings.leadImages.first() && settings.pageImages.first()) pageImage(link) else null
+
+    /** Null until the settings have been read. */
+    val thumbnails: StateFlow<Thumbnails?> = combine(settings.thumbnails, settings.pageImages) { on, page ->
+        if (!on) Thumbnails.Off else if (page) Thumbnails.FeedOrPage else Thumbnails.Feed
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, null)
+
+    // keyed by the source too, so turning the article pages off drops what came from them
+    private val foundThumbnails = LruCache<Pair<Thumbnails, String>, String>(THUMBNAILS_REMEMBERED)
+
+    /** The image found for [row] before, so a row scrolled back in shows it at once. */
+    fun knownThumbnail(row: RowModel, source: Thumbnails): String? = foundThumbnails.get(source to row.id)
+
+    /** The image to show in [row], or null for the feed icon. */
+    suspend fun thumbnail(row: RowModel, source: Thumbnails): String? {
+        if (source == Thumbnails.Off) return null
+        knownThumbnail(row, source)?.let { return it }
+        var image = withContext(work) { leadImageUrl(itemDao.htmlOf(row.id), row.url) }
+        if (image == null && source == Thumbnails.FeedOrPage && row.url != null) {
+            delay(PAGE_DELAY_MS)
+            image = pageImage(row.url)
+        }
+        if (image != null) foundThumbnails.put(source to row.id, image)
+        return image
+    }
+
     /** Queued marks are sent by the flush job the app enqueues when it stops. */
     fun onBackground() {
         backgroundedAt = clock()
@@ -461,6 +503,7 @@ class ListViewModel(
                     creds = c.creds,
                     appScope = c.appScope,
                     initialView = c.startView(),
+                    pageImage = c.articleImages::find,
                 )
             }
         }

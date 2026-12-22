@@ -20,7 +20,19 @@ class SettingsStoreTest {
         assertTrue(s.haptics.first())
         assertFalse(s.hideEmpty.first())
         assertTrue(s.leadImages.first())
+        assertFalse(s.thumbnails.first())
+        assertFalse(s.pageImages.first())
         assertEquals(LinkTarget.InApp, s.linkTarget.first())
+    }
+
+    @Test
+    fun image_settings_outlive_a_restart() = runBlocking {
+        val ds = MemoryPreferences()
+        SettingsStore(ds).setThumbnails(true)
+        SettingsStore(ds).setPageImages(true)
+
+        assertTrue(SettingsStore(ds).thumbnails.first())
+        assertTrue(SettingsStore(ds).pageImages.first())
     }
 
     @Test

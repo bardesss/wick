@@ -73,6 +73,7 @@ class ListViewModelTest {
     private val stores = mutableListOf<ViewModelStore>()
     private var now = 1_000_000_000L
     private var fetches = 0
+    private val pagesAsked = mutableListOf<String>()
     private lateinit var queue: MarkQueue
     private lateinit var sync: SyncEngine
 
@@ -113,6 +114,10 @@ class ListViewModelTest {
                 appScope = backgroundScope,
                 clock = { now },
                 work = main,
+                pageImage = { link ->
+                    pagesAsked += link
+                    "https://e.x/page.jpg"
+                },
             ) as T
         }
         return ViewModelProvider(store, factory)[ListViewModel::class.java]
@@ -645,6 +650,57 @@ class ListViewModelTest {
 
         assertNull(off.imageUrl)
         assertEquals("Text", off.text?.text)
+    }
+
+    @Test
+    fun a_sheet_asks_the_article_page_only_with_both_settings_on() = runTest(main, timeout = 30.seconds) {
+        engine()
+        val vm = vm()
+
+        assertNull(vm.sheetPageImage("https://e.x/post"))
+        settings.setPageImages(true)
+        settings.setLeadImages(false)
+        assertNull(vm.sheetPageImage("https://e.x/post"))
+        assertEquals(emptyList<String>(), pagesAsked)
+
+        settings.setLeadImages(true)
+        assertEquals("https://e.x/page.jpg", vm.sheetPageImage("https://e.x/post"))
+        assertNull(vm.sheetPageImage(null))
+    }
+
+    @Test
+    fun the_settings_decide_where_thumbnails_come_from() = runTest(main, timeout = 30.seconds) {
+        engine()
+        val vm = vm()
+
+        assertEquals(Thumbnails.Off, settle(vm.thumbnails) { it == Thumbnails.Off })
+        settings.setPageImages(true)
+        assertEquals(Thumbnails.Off, vm.thumbnails.value)
+        settings.setThumbnails(true)
+        assertEquals(Thumbnails.FeedOrPage, settle(vm.thumbnails) { it == Thumbnails.FeedOrPage })
+        settings.setPageImages(false)
+        assertEquals(Thumbnails.Feed, settle(vm.thumbnails) { it == Thumbnails.Feed })
+    }
+
+    @Test
+    fun a_thumbnail_asks_the_article_page_only_when_allowed_and_needed() = runTest(main, timeout = 30.seconds) {
+        engine()
+        api.addItem("a", "feed/1", 200, html = "<img src=\"/pic.jpg\">", url = "https://e.x/a")
+        api.addItem("b", "feed/1", 100, html = "<p>Text</p>", url = "https://e.x/b")
+        val vm = vm()
+        ids(vm, listOf("a", "b"))
+        val (a, b) = vm.rows.value!!
+
+        assertNull(vm.thumbnail(a, Thumbnails.Off))
+        assertNull(vm.thumbnail(b, Thumbnails.Feed))
+        assertEquals("https://e.x/pic.jpg", vm.thumbnail(a, Thumbnails.FeedOrPage))
+        assertEquals(emptyList<String>(), pagesAsked)
+
+        assertEquals("https://e.x/page.jpg", vm.thumbnail(b, Thumbnails.FeedOrPage))
+        assertEquals("https://e.x/page.jpg", vm.knownThumbnail(b, Thumbnails.FeedOrPage))
+        // turning the article pages off also drops what came from them
+        assertNull(vm.knownThumbnail(b, Thumbnails.Feed))
+        assertEquals(listOf("https://e.x/b"), pagesAsked)
     }
 
     @Test
