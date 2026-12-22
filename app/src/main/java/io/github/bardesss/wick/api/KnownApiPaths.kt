@@ -5,5 +5,8 @@ object KnownApiPaths {
     /** Also where v0.1.0 assumed the API was, relative to the bare server address it stored. */
     const val LEGACY = "/rest/googlereader"
 
-    val all = listOf(LEGACY, "/api/greader.php")
+    /** The script FreshRSS serves the API from. */
+    const val FRESHRSS = "/api/greader.php"
+
+    val all = listOf(LEGACY, FRESHRSS)
 }

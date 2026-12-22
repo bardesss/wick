@@ -28,6 +28,16 @@ internal data class StreamContentsDto(
     val continuation: String? = null,
 )
 
+/** Ids here are decimal, unlike the long form with a hex number that items carry. */
+@Serializable
+internal data class ItemIdsDto(
+    val itemRefs: List<ItemRefDto> = emptyList(),
+    val continuation: String? = null,
+)
+
+@Serializable
+internal data class ItemRefDto(val id: String)
+
 @Serializable
 internal data class StreamItemDto(
     val id: String,
